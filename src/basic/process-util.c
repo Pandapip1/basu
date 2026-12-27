@@ -12,6 +12,11 @@
 #include <sys/wait.h>
 #include <syslog.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <libproc.h>
+#include <sys/proc_info.h>
+#include <sys/sysctl.h>
+#endif
 
 #include "alloc-util.h"
 #include "def.h"
@@ -23,6 +28,109 @@
 #include "string-util.h"
 #include "util.h"
 
+#ifdef __APPLE__
+int get_process_state(pid_t pid) {
+        struct proc_bsdinfo info;
+
+        assert(pid >= 0);
+
+        if (proc_pidinfo(pid == 0 ? getpid() : pid, PROC_PIDTBSDINFO, 0, &info, sizeof(info)) != (int) sizeof(info))
+                return errno == ESRCH || errno == 0 ? -ESRCH : -errno;
+
+        switch (info.pbi_status) {
+        case SZOMB:
+                return 'Z';
+        case SSTOP:
+                return 'T';
+        case SRUN:
+                return 'R';
+        default:
+                return 'S';
+        }
+}
+
+int get_process_comm(pid_t pid, char **ret) {
+        char name[TASK_COMM_LEN];
+        _cleanup_free_ char *escaped = NULL;
+
+        assert(ret);
+        assert(pid >= 0);
+
+        escaped = new(char, TASK_COMM_LEN);
+        if (!escaped)
+                return -ENOMEM;
+
+        if (proc_name(pid == 0 ? getpid() : pid, name, sizeof(name)) <= 0)
+                return -ESRCH;
+
+        cellescape(escaped, TASK_COMM_LEN, name);
+
+        *ret = TAKE_PTR(escaped);
+        return 0;
+}
+
+int get_process_exe(pid_t pid, char **name) {
+        char path[PROC_PIDPATHINFO_MAXSIZE];
+        char *d;
+
+        assert(pid >= 0);
+        assert(name);
+
+        if (proc_pidpath(pid == 0 ? getpid() : pid, path, sizeof(path)) <= 0)
+                return -ESRCH;
+
+        d = strdup(path);
+        if (!d)
+                return -ENOMEM;
+
+        *name = d;
+        return 0;
+}
+
+int get_process_cmdline(pid_t pid, char **ret, size_t *ret_size) {
+        int mib[3] = { CTL_KERN, KERN_PROCARGS2, pid == 0 ? getpid() : pid };
+        _cleanup_free_ char *buf = NULL;
+        size_t size = 0, i;
+        int argc;
+
+        assert(ret);
+        assert(ret_size);
+
+        if (sysctl(mib, ELEMENTSOF(mib), NULL, &size, NULL, 0) < 0)
+                return errno == EINVAL ? -ESRCH : -errno;
+
+        buf = malloc(size);
+        if (!buf)
+                return -ENOMEM;
+
+        if (sysctl(mib, ELEMENTSOF(mib), buf, &size, NULL, 0) < 0)
+                return errno == EINVAL ? -ESRCH : -errno;
+
+        if (size < sizeof(argc))
+                return -EIO;
+        memcpy(&argc, buf, sizeof(argc));
+
+        /* argc, the executable path, padding NULs, then argc NUL terminated arguments and the environment */
+        i = sizeof(argc);
+        while (i < size && buf[i] != '\0')
+                i++;
+        while (i < size && buf[i] == '\0')
+                i++;
+
+        size_t start = i;
+        for (; argc > 0 && i < size; i++)
+                if (buf[i] == '\0')
+                        argc--;
+
+        char *r = memdup(buf + start, i - start);
+        if (!r && i > start)
+                return -ENOMEM;
+
+        *ret = r;
+        *ret_size = i - start;
+        return 0;
+}
+#else
 int get_process_state(pid_t pid) {
         const char *p;
         char state;
@@ -111,6 +219,19 @@ int get_process_exe(pid_t pid, char **name) {
 
         return 0;
 }
+
+int get_process_cmdline(pid_t pid, char **ret, size_t *ret_size) {
+        const char *p;
+        int r;
+
+        assert(ret);
+        assert(ret_size);
+
+        p = procfs_file_alloca(pid, "cmdline");
+        r = read_full_file(p, ret, ret_size);
+        return r == -ENOENT ? -ESRCH : r;
+}
+#endif
 
 bool pid_is_unwaited(pid_t pid) {
         /* Checks whether a PID is still valid at all, including a zombie */

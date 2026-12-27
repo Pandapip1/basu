@@ -32,6 +32,7 @@
 int get_process_state(pid_t pid);
 int get_process_comm(pid_t pid, char **name);
 int get_process_exe(pid_t pid, char **name);
+int get_process_cmdline(pid_t pid, char **ret, size_t *ret_size);
 
 bool pid_is_alive(pid_t pid);
 bool pid_is_unwaited(pid_t pid);

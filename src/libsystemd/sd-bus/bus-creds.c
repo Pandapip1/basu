@@ -2,6 +2,11 @@
 
 #include <stdlib.h>
 
+#ifdef __APPLE__
+#include <libproc.h>
+#include <sys/proc_info.h>
+#endif
+
 #if HAVE_LIBCAP
 #include <linux/capability.h>
 #endif
@@ -669,6 +674,41 @@ int bus_creds_add_more(sd_bus_creds *c, uint64_t mask, pid_t pid, pid_t tid) {
                        SD_BUS_CREDS_EFFECTIVE_CAPS | SD_BUS_CREDS_INHERITABLE_CAPS |
                        SD_BUS_CREDS_PERMITTED_CAPS | SD_BUS_CREDS_BOUNDING_CAPS)) {
 
+#ifdef __APPLE__
+                struct proc_bsdinfo info;
+
+                if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof(info)) != (int) sizeof(info))
+                        return errno == ESRCH || errno == 0 ? -ESRCH : -errno;
+
+                if (missing & SD_BUS_CREDS_PPID) {
+                        c->ppid = info.pbi_ppid;
+                        c->mask |= SD_BUS_CREDS_PPID;
+                }
+                if (missing & SD_BUS_CREDS_UID) {
+                        c->uid = info.pbi_ruid;
+                        c->mask |= SD_BUS_CREDS_UID;
+                }
+                if (missing & SD_BUS_CREDS_EUID) {
+                        c->euid = info.pbi_uid;
+                        c->mask |= SD_BUS_CREDS_EUID;
+                }
+                if (missing & SD_BUS_CREDS_SUID) {
+                        c->suid = info.pbi_svuid;
+                        c->mask |= SD_BUS_CREDS_SUID;
+                }
+                if (missing & SD_BUS_CREDS_GID) {
+                        c->gid = info.pbi_rgid;
+                        c->mask |= SD_BUS_CREDS_GID;
+                }
+                if (missing & SD_BUS_CREDS_EGID) {
+                        c->egid = info.pbi_gid;
+                        c->mask |= SD_BUS_CREDS_EGID;
+                }
+                if (missing & SD_BUS_CREDS_SGID) {
+                        c->sgid = info.pbi_svgid;
+                        c->mask |= SD_BUS_CREDS_SGID;
+                }
+#else
                 _cleanup_fclose_ FILE *f = NULL;
                 const char *p;
 
@@ -833,6 +873,7 @@ int bus_creds_add_more(sd_bus_creds *c, uint64_t mask, pid_t pid, pid_t tid) {
                                 }
                         }
                 }
+#endif
         }
 
         if (missing & SD_BUS_CREDS_SELINUX_CONTEXT) {
@@ -879,11 +920,8 @@ int bus_creds_add_more(sd_bus_creds *c, uint64_t mask, pid_t pid, pid_t tid) {
         }
 
         if (missing & SD_BUS_CREDS_CMDLINE) {
-                const char *p;
-
-                p = procfs_file_alloca(pid, "cmdline");
-                r = read_full_file(p, &c->cmdline, &c->cmdline_size);
-                if (r == -ENOENT)
+                r = get_process_cmdline(pid, &c->cmdline, &c->cmdline_size);
+                if (r == -ESRCH)
                         return -ESRCH;
                 if (r < 0) {
                         if (!IN_SET(r, -EPERM, -EACCES))
@@ -896,6 +934,7 @@ int bus_creds_add_more(sd_bus_creds *c, uint64_t mask, pid_t pid, pid_t tid) {
                 }
         }
 
+#ifndef __APPLE__
         if (tid > 0 && (missing & SD_BUS_CREDS_TID_COMM)) {
                 _cleanup_free_ char *p = NULL;
 
@@ -911,6 +950,7 @@ int bus_creds_add_more(sd_bus_creds *c, uint64_t mask, pid_t pid, pid_t tid) {
                 } else
                         c->mask |= SD_BUS_CREDS_TID_COMM;
         }
+#endif
 
         if (missing & (SD_BUS_CREDS_CGROUP|SD_BUS_CREDS_UNIT|SD_BUS_CREDS_USER_UNIT|SD_BUS_CREDS_SLICE|SD_BUS_CREDS_USER_SLICE|SD_BUS_CREDS_SESSION|SD_BUS_CREDS_OWNER_UID)) {
 
