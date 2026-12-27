@@ -119,6 +119,21 @@ bool bus_socket_auth_needs_write(sd_bus *b) {
 }
 
 static int bus_socket_write_null_byte(sd_bus *b) {
+#if defined(__APPLE__)
+        /* There is no way to pass credentials in band here, the peer reads them from the socket. */
+        struct msghdr mh;
+        zero(mh);
+
+        struct iovec iov = IOVEC_INIT((void*) "\0", 1);
+        mh.msg_iov = &iov;
+        mh.msg_iovlen = 1;
+
+        int k = sendmsg(b->output_fd, &mh, MSG_DONTWAIT|MSG_NOSIGNAL);
+        if (k < 0)
+                return errno == EAGAIN ? 0 : -errno;
+        b->send_null_byte = false;
+        return 1;
+#else
 #if defined(__linux__)
 #define SOCKET_CRED_OPTION SCM_CREDENTIALS
         struct ucred creds;
@@ -162,6 +177,7 @@ static int bus_socket_write_null_byte(sd_bus *b) {
                 return errno == EAGAIN ? 0 : -errno;
         b->send_null_byte = false;
         return 1;
+#endif
 }
 
 static int bus_socket_write_auth(sd_bus *b) {

@@ -5,7 +5,7 @@
 #include "socket-util.h"
 #include "strv.h"
 
-#ifdef __FreeBSD__
+#if defined(__FreeBSD__) || defined(__APPLE__)
 #include <sys/ucred.h>
 #include <sys/un.h>
 #endif
@@ -33,7 +33,26 @@ int fd_inc_rcvbuf(int fd, size_t n) {
 }
 
 int getpeercred(int fd, struct ucred *ucred) {
-#ifdef __FreeBSD__
+#if defined(__APPLE__)
+        struct xucred cred;
+        socklen_t len = sizeof cred;
+        pid_t pid;
+        socklen_t pid_len = sizeof pid;
+
+        assert(fd >= 0);
+        assert(ucred);
+
+        if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERCRED, &cred, &len) < 0)
+                return -errno;
+        if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &pid_len) < 0)
+                return -errno;
+
+        *ucred = (struct ucred) {
+                .pid = pid,
+                .uid = cred.cr_uid,
+                .gid = cred.cr_ngroups > 0 ? cred.cr_groups[0] : (gid_t)-1,
+        };
+#elif defined(__FreeBSD__)
         struct xucred cred;
         socklen_t len = sizeof cred;
         if (getsockopt(fd, 0, LOCAL_PEERCRED, &cred, &len) == -1) {
