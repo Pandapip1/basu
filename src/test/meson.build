@@ -51,6 +51,10 @@ tests += [
          [libtest, libsystemd_static],
          []],
 
+        [['src/libsystemd/sd-bus/test-bus-peer.c'],
+         [libtest, libsystemd_static],
+         [threads]],
+
         [['src/libsystemd/sd-bus/test-bus-match.c'],
          [libtest, libsystemd_static],
          []],
