@@ -12,6 +12,9 @@
 int memfd_set_sealed(int fd) {
 #if defined(__FreeBSD__) && __FreeBSD__ < 13
         return 0;
+#elif defined(__APPLE__)
+        /* There are no memfds or file seals, so callers fall back to inline data. */
+        return -EOPNOTSUPP;
 #else
         int r;
 
