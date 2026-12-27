@@ -3,6 +3,9 @@
 
 /* Missing glibc definitions to access certain kernel APIs */
 
+#include <errno.h>
+#include <limits.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 #if HAVE_AUDIT
@@ -70,10 +73,29 @@
 #define TASK_COMM_LEN 16
 #endif
 
-#ifdef __FreeBSD__
+#ifndef ENOMEDIUM
 #define ENOMEDIUM       (INT_MAX - 1)
+#endif
+#ifndef ENOPKG
 #define ENOPKG          (INT_MAX - 2)
+#endif
+#ifndef EUNATCH
 #define EUNATCH         (INT_MAX - 3)
+#endif
+#ifndef ENODATA
 #define ENODATA         (INT_MAX - 4)
+#endif
+#ifndef ELNRNG
 #define ELNRNG          (INT_MAX - 5)
+#endif
+
+/* Without MSG_CMSG_CLOEXEC, received fds need FD_CLOEXEC set by hand. */
+#ifndef MSG_CMSG_CLOEXEC
+#define MSG_CMSG_CLOEXEC 0
+#define MSG_CMSG_CLOEXEC_MISSING 1
+#endif
+
+/* Without MSG_NOSIGNAL, SO_NOSIGPIPE is set on the socket instead. */
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
 #endif

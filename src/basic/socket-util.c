@@ -10,6 +10,29 @@
 #include <sys/un.h>
 #endif
 
+int socket_cloexec_nonblock(int domain, int type, int protocol) {
+        int fd, r;
+
+#if defined(SOCK_CLOEXEC) && defined(SOCK_NONBLOCK)
+        fd = socket(domain, type|SOCK_CLOEXEC|SOCK_NONBLOCK, protocol);
+        if (fd < 0)
+                return -errno;
+#else
+        fd = socket(domain, type, protocol);
+        if (fd < 0)
+                return -errno;
+
+        r = fd_cloexec(fd, true);
+        if (r >= 0)
+                r = fd_nonblock(fd, true);
+        if (r < 0) {
+                safe_close(fd);
+                return r;
+        }
+#endif
+        return fd;
+}
+
 int fd_inc_sndbuf(int fd, size_t n) {
         int r, value;
         socklen_t l = sizeof(value);

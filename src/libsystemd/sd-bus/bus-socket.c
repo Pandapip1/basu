@@ -650,6 +650,11 @@ void bus_socket_setup(sd_bus *b) {
         (void) fd_inc_rcvbuf(b->input_fd, SNDBUF_SIZE);
         (void) fd_inc_sndbuf(b->output_fd, SNDBUF_SIZE);
 
+#ifdef SO_NOSIGPIPE
+        int optval = 1;
+        (void) setsockopt(b->output_fd, SOL_SOCKET, SO_NOSIGPIPE, &optval, sizeof(optval));
+#endif
+
         b->message_version = 1;
         b->message_endian = 0;
 }
@@ -756,9 +761,9 @@ int bus_socket_connect(sd_bus *b) {
                 assert(b->output_fd < 0);
                 assert(b->sockaddr.sa.sa_family != AF_UNSPEC);
 
-                b->input_fd = socket(b->sockaddr.sa.sa_family, SOCK_STREAM|SOCK_CLOEXEC|SOCK_NONBLOCK, 0);
+                b->input_fd = socket_cloexec_nonblock(b->sockaddr.sa.sa_family, SOCK_STREAM, 0);
                 if (b->input_fd < 0)
-                        return -errno;
+                        return b->input_fd;
 
                 b->input_fd = fd_move_above_stdio(b->input_fd);
 
@@ -1015,8 +1020,12 @@ int bus_socket_read_message(sd_bus *bus) {
                                 return -ENOMEM;
                         }
 
-                        for (i = 0; i < n; i++)
+                        for (i = 0; i < n; i++) {
+#ifdef MSG_CMSG_CLOEXEC_MISSING
+                                (void) fd_cloexec(((int*) CMSG_DATA(cmsg))[i], true);
+#endif
                                 f[bus->n_fds++] = fd_move_above_stdio(((int*) CMSG_DATA(cmsg))[i]);
+                        }
                         bus->fds = f;
                 } else
                         log_debug("Got unexpected auxiliary data with level=%d and type=%d",

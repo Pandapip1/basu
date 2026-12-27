@@ -31,6 +31,7 @@ struct ucred {
 };
 #endif
 
+int socket_cloexec_nonblock(int domain, int type, int protocol);
 int fd_inc_sndbuf(int fd, size_t n);
 int fd_inc_rcvbuf(int fd, size_t n);
 
