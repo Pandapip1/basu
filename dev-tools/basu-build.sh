@@ -10,3 +10,5 @@ PATH="$P$PATH"
 cd "$SRC"
 meson setup --reconfigure "$B" -Dlibcap=disabled -Daudit=disabled -Ddefault_library=static
 meson compile -C "$B" -k 0
+
+meson test -C "$B" test-bus-peer
