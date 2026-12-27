@@ -2,6 +2,9 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#ifdef __APPLE__
+#include <sys/sysctl.h>
+#endif
 
 #include "sd-id128.h"
 
@@ -103,7 +106,17 @@ _public_ int sd_id128_get_boot(sd_id128_t *ret) {
         assert_return(ret, -EINVAL);
 
         if (sd_id128_is_null(saved_boot_id)) {
+#ifdef __APPLE__
+                char uuid[37];
+                size_t len = sizeof(uuid);
+
+                if (sysctlbyname("kern.bootsessionuuid", uuid, &len, NULL, 0) < 0)
+                        return -errno;
+
+                r = sd_id128_from_string(uuid, &saved_boot_id);
+#else
                 r = id128_read("/proc/sys/kernel/random/boot_id", ID128_UUID, &saved_boot_id);
+#endif
                 if (r < 0)
                         return r;
         }
