@@ -21,6 +21,7 @@
 #include "env-util.h"
 #include "fd-util.h"
 #include "hexdecoct.h"
+#include "io-util.h"
 #include "parse-util.h"
 #include "process-util.h"
 #include "strv.h"
@@ -2532,7 +2533,6 @@ _public_ int sd_bus_process_priority(sd_bus *bus, int64_t priority, sd_bus_messa
 static int bus_poll(sd_bus *bus, bool need_more, uint64_t timeout_usec) {
         struct pollfd p[2] = {};
         int r, n, e;
-        struct timespec ts;
         usec_t m = USEC_INFINITY;
 
         assert(bus);
@@ -2578,7 +2578,7 @@ static int bus_poll(sd_bus *bus, bool need_more, uint64_t timeout_usec) {
         if (timeout_usec != (uint64_t) -1 && (m == USEC_INFINITY || timeout_usec < m))
                 m = timeout_usec;
 
-        r = ppoll(p, n, m == USEC_INFINITY ? NULL : timespec_store(&ts, m), NULL);
+        r = poll_usec(p, n, m);
         if (r < 0)
                 return -errno;
 

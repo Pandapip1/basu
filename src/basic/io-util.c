@@ -67,6 +67,19 @@ int loop_read_exact(int fd, void *buf, size_t nbytes, bool do_poll) {
         return 0;
 }
 
+int poll_usec(struct pollfd *fds, nfds_t nfds, usec_t t) {
+#if HAVE_PPOLL
+        struct timespec ts;
+
+        return ppoll(fds, nfds, t == USEC_INFINITY ? NULL : timespec_store(&ts, t), NULL);
+#else
+        /* Round up so that we never wake before the deadline. */
+        usec_t ms = t == USEC_INFINITY ? 0 : (t + USEC_PER_MSEC - 1) / USEC_PER_MSEC;
+
+        return poll(fds, nfds, t == USEC_INFINITY ? -1 : (int) MIN(ms, (usec_t) INT_MAX));
+#endif
+}
+
 int fd_wait_for_event(int fd, int event, usec_t t) {
 
         struct pollfd pollfd = {
@@ -74,10 +87,9 @@ int fd_wait_for_event(int fd, int event, usec_t t) {
                 .events = event,
         };
 
-        struct timespec ts;
         int r;
 
-        r = ppoll(&pollfd, 1, t == USEC_INFINITY ? NULL : timespec_store(&ts, t), NULL);
+        r = poll_usec(&pollfd, 1, t);
         if (r < 0)
                 return -errno;
         if (r == 0)

@@ -152,6 +152,7 @@ foreach ident : [
         ['explicit_bzero' ,   '''#include <string.h>'''],
         ['reallocarray',      '''#include <stdlib.h>'''],
         ['secure_getenv',     '''#include <stdlib.h>'''],
+        ['ppoll',             '''#include <poll.h>'''],
 ]
 
         have = cc.has_function(ident[0], prefix : ident[1], args : '-D_GNU_SOURCE')
