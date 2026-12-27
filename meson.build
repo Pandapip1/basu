@@ -194,14 +194,18 @@ conf.set('GPERF_LEN_TYPE', gperf_len_type,
 
 nobody_user = get_option('nobody-user')
 
+getent = find_program('getent', required : false)
+
 if not meson.is_cross_build()
-        getent_result = run_command('getent', 'passwd', '65534')
-        if getent_result.returncode() == 0
-                name = getent_result.stdout().split(':')[0]
-                if name != nobody_user
-                        warning('\n' +
-                                'The local user with the UID 65534 does not match the configured user name "@0@" of the nobody user (its name is @1@).\n'.format(nobody_user, name) +
-                                'Your build will result in an user table setup that is incompatible with the local system.')
+        if getent.found()
+                getent_result = run_command(getent, 'passwd', '65534', check : false)
+                if getent_result.returncode() == 0
+                        name = getent_result.stdout().split(':')[0]
+                        if name != nobody_user
+                                warning('\n' +
+                                        'The local user with the UID 65534 does not match the configured user name "@0@" of the nobody user (its name is @1@).\n'.format(nobody_user, name) +
+                                        'Your build will result in an user table setup that is incompatible with the local system.')
+                        endif
                 endif
         endif
         id_result = run_command('id', '-u', nobody_user)
@@ -234,7 +238,7 @@ conf.set10('ENABLE_DEBUG_HASHMAP', enable_debug_hashmap)
 #####################################################################
 
 threads = dependency('threads')
-librt = cc.find_library('rt')
+librt = cc.find_library('rt', required : false)
 libm = cc.find_library('m')
 
 libcap = dependency('libcap', required: get_option('libcap'))
